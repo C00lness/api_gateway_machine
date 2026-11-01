@@ -31,5 +31,14 @@ services:
     ports:
       - "9092:9092"
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.0
+    container_name: microservices_keycloak
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8180:8080"
 volumes:
   pgdata:

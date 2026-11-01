@@ -4,10 +4,10 @@ Kafka, PostgreSQL, Spring Security, JWT, API Gateway на edge-узле (про�
 
 ---
 
-## 📦 Архитектура
+## Архитектура
 
 ```
-    📱 Мобильное приложение (основной клиент)      🖥️ Веб-админка
+    Мобильное приложение (основной клиент)           Веб-админка
                   │                                        │
                   └──────────────┬─────────────────────────┘
                                  ▼
@@ -115,6 +115,8 @@ Kafka, PostgreSQL, Spring Security, JWT, API Gateway на edge-узле (про�
 | Maven | Сборка |
 | Ubuntu 24.04 | Среда разработки (on-premise) |
 | Git + GitHub | Версионирование |
+| **JUnit 5 + Mockito + Testcontainers** | Модульное и интеграционное тестирование |
+| keyCloak | Аутентификация и безопасность |
 
 ---
 
@@ -260,7 +262,7 @@ echo "Redis запущен на порту 6379"
 
 echo ""
 echo "======================================"
-echo " ✅ Установка завершена!"
+echo " Установка завершена!"
 echo "======================================"
 echo ""
 echo "PostgreSQL: localhost:5432"
@@ -344,6 +346,19 @@ curl http://localhost:8080/api/programs
 
 ---
 
+## Разработка под Win (Docker)
+
+Для локальной разработки на Windows мы используем Docker. В корне проекта есть файл `docker-compose.yml`.
+
+1. Убедитесь, что Docker Desktop запущен.
+2. Откройте терминал в папке `api-gateway` и выполните:
+   ```bash
+   docker-compose up -d
+3. Создайте вторую базу данных (для program-service): docker exec -it microservices_postgres psql -U appuser -d userdb -c "CREATE DATABASE program_db;"
+4. Kafka запускается без предсозданного топика — Spring Boot создаст его автоматически при старте program-service (если включено spring.kafka.admin.auto-create-topics=true) или создайте его вручную через docker debug.
+
+---
+
 ## Масштабирование и работа с узкими местами
 
 Проект изначально разрабатывался с учетом масштабирования на парк оборудования. Вот ключевые архитектурные решения:
@@ -375,7 +390,59 @@ curl http://localhost:8080/api/programs
 4. `user-service` (3 инстанса) параллельно пишет аудит
 5. Все сервисы подключены к БД через затюненный HikariCP (20 соединений)
 
-## 🎓 Что показывает проект
+
+## Тестирование
+
+В проекте реализованы два уровня тестирования:
+
+### 1. Модульные тесты (Unit Tests)
+*   **Инструменты:** JUnit 5, Mockito.
+*   **Что тестируем:** Расчетные алгоритмы, бизнес-логику.
+*   **Особенности:** Использование `@ParameterizedTest` с контрольными примерами (входные данные + ожидаемый результат) и проверка чисел с плавающей точкой с учетом погрешности (`delta`).
+
+### 2. Интеграционные тесты (Integration Tests)
+*   **Инструменты:** Spring Boot Test, Testcontainers.
+*   **Что тестируем:** Взаимодействие с реальной базой данных PostgreSQL.
+*   **Особенности:** Testcontainers автоматически поднимает Docker-контейнер с БД на время выполнения теста, что гарантирует 100% совпадение с продакшн-средой (без использования in-memory H2).
+
+---
+## Безопасность (OAuth 2.0 + Keycloak)
+
+Доработка. В проекте реализована корпоративная аутентификация и авторизация на базе **OAuth 2.0 / OpenID Connect** с использованием **Keycloak** в качестве Identity Provider (IdP).
+
+### Архитектура безопасности
+1. **Keycloak (IdP)** — централизованный сервер авторизации. Хранит пользователей, роли и выдает JWT-токены.
+2. **Клиенты (Mobile / Web)** — проходят аутентификацию в Keycloak и получают `access_token`.
+3. **Микросервисы (Resource Servers)** — `user-service` и `program-service` проверяют подпись токена через JWKS-эндпоинт Keycloak и маппят роли из claim'ов.
+
+### Настройка Keycloak (что было сделано)
+- Создан **Realm**: `realm`.
+- Создан **Client**: `program-service` (с включенным Direct Access Grants для тестирования).
+- Создана **Role**: `USER`.
+- Создан **User**: `ermek` с ролью `USER`.
+
+### Интеграция со Spring Security
+- В `pom.xml` добавлена зависимость `spring-boot-starter-oauth2-resource-server`.
+- В `application.properties` указан `issuer-uri` (адрес Keycloak).
+- В `SecurityConfig` настроен `.oauth2ResourceServer(oauth2 -> oauth2.jwt())`.
+- Кастомные `JwtFilter` и `JwtUtil` удалены (Keycloak делает всё сам).
+
+### Как проверить (Пример запроса)
+1. **Получить токен:**
+   ```bash
+   curl -X POST "http://localhost:8180/realms/realm/protocol/openid-connect/token" \
+     -H "Content-Type: application/x-www-form-urlencoded" \
+     -d "grant_type=password" \
+     -d "client_id=program-service" \
+     -d "client_secret=YOUR_CLIENT_SECRET" \
+     -d "username=ermek" \
+     -d "password=secret"
+2. **Проверка:**
+3.  curl -H "Authorization: Bearer <access_token>" http://localhost:8081/api/users/1
+   Без токена сервис возвращает 401 Unauthorized. С валидным токеном — 200 OK (или 404, если эндпоинт не найден).
+   ---
+
+## Что показывает проект
 
 - Микросервисная архитектура (3 сервиса)
 - Асинхронный обмен через Kafka
@@ -388,6 +455,7 @@ curl http://localhost:8080/api/programs
 - Работа с Git, CI/CD (заготовки)
 - Java 21 Virtual Threads + HikariCP Tuning
 ---
+
 
 ## Roadmap
 
@@ -402,5 +470,6 @@ curl http://localhost:8080/api/programs
 - [x] Testcontainers (интеграционные тесты)
 - [x] systemd-службы для сервисов
 - [x] - Тюнинг под highLoad
-
+- [x] - Запуск докера (для разработки локально по Win) 
+- [x] - Тюнинг безопасности с использованием keyCloak 
 

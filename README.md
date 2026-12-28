@@ -1,31 +1,31 @@
 # Микросервисная система управления промышленным оборудованием
 
-Kafka, PostgreSQL, Spring Security, JWT, API Gateway на edge-узле (промышленный станок).
+Kafka, PostgreSQL, Spring Security, JWT, API Gateway и Spring AI для автономной работы на промышленном ПК станка (on-premise).
 
 ---
 
 ## Архитектура
 
 ```
-    Мобильное приложение (основной клиент)           Веб-админка
-                  │                                        │
-                  └──────────────┬─────────────────────────┘
-                                 ▼
-                    API Gateway (8080)
-                    Spring Cloud Gateway
-                                 │
-                ┌────────────────┴────────────────┐
-                ▼                                 ▼
-        user-service (8081)              program-service (8082)
-        - Spring Security                - CRUD REST API
-        - JWT (BCrypt)                   - Kafka Producer
-        - Kafka Consumer                 - PostgreSQL (program_db)
+                    Мобильное приложение (основной клиент)           Веб-админка
+                              │                                        │
+                              └──────────────┬─────────────────────────┘
+                                             ▼
+                                    API Gateway (8080)
+                                    Spring Cloud Gateway
+                                            │
+                ┌───────────────────────────┴─────────────────────────────────────┐
+                ▼                           ▼                                     ▼
+        user-service (8081)              program-service (8082)          ai-assistant-service (8083)
+        - Spring Security                - CRUD REST API                 - Spring AI (RAG)
+        - JWT (BCrypt)                   - Kafka Producer                - Ollama (локальная LLM)
+        - Kafka Consumer                 - PostgreSQL (program_db)       - PostgreSQL + pgvector
         - PostgreSQL (userdb)
-                │                                 │
-                └────────────┬────────────────────┘
-                             ▼
-                    Apache Kafka (9092)
-                    топик: program-events
+                │                           │                                      │
+                └───────────────────────────┬──────────────────────────────────────┘
+                                            ▼
+                                    Apache Kafka (9092)
+                                    топик: program-events
 ```
 
 **Всё развёрнуто на промышленном компьютере станка под Ubuntu.** Никакого внешнего сервера, никакого облака.
@@ -79,6 +79,12 @@ Kafka, PostgreSQL, Spring Security, JWT, API Gateway на edge-узле (про�
 - Kafka Producer — при создании/изменении программы отправляет событие в `program-events`
 - Хранит программы в PostgreSQL (`program_db`, таблица `programs`)
 
+### ai-assistant-service (8083) — RAG-диагностика
+
+- Локальный ИИ-помощник оператора для поиска причин неисправностей и регламентов устранения по цифровым кодам ошибок станка.
+- Индексация (ETL): техническая документация (PDF/TXT) разбивается на чанки через TokenTextSplitter и сохраняется в векторное хранилище pgvector.
+- Поиск и ответ: через QuestionAnswerAdvisor и локальную модель в Ollama сервис находит нужный фрагмент мануала и формирует структурированный ответ без выхода в интернет.
+- Аудит: факт диагностического запроса отправляется в Kafka для фиксации в журнале оператора.
 ---
 
 ## Сценарий: оператор создаёт программу гибки
@@ -117,7 +123,7 @@ Kafka, PostgreSQL, Spring Security, JWT, API Gateway на edge-узле (про�
 | Git + GitHub | Версионирование |
 | **JUnit 5 + Mockito + Testcontainers** | Модульное и интеграционное тестирование |
 | keyCloak | Аутентификация и безопасность |
-
+| Spring AI, Ollama | ИИ и векторный поиск |
 ---
 
 ## Установка и запуск
@@ -471,5 +477,6 @@ curl http://localhost:8080/api/programs
 - [x] systemd-службы для сервисов
 - [x] - Тюнинг под highLoad
 - [x] - Запуск докера (для разработки локально по Win) 
-- [x] - Тюнинг безопасности с использованием keyCloak 
+- [x] - Тюнинг безопасности с использованием keyCloak
+- [x] - Интеграция ai-assistant-service (Spring AI + RAG + pgvector + Ollama)
 

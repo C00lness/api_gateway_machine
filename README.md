@@ -349,6 +349,7 @@ curl http://localhost:8080/api/programs
 - [user-service](https://github.com/C00lness/user_service_machine) — пользователи, JWT, Kafka Consumer
 - [program-service](https://github.com/C00lness/program_service_machine) — программы гибки, Kafka Producer
 - [api-gateway](https://github.com/C00lness/api-gateway) — единая точка входа
+- [ai-service] (https://github.com/C00lness/ai_assistant_service_machine-) - ИИ помощники
 
 ---
 
